@@ -295,9 +295,11 @@ class MoleculeScene:
         atom_x, atom_y, atom_z = atom.GetPosition()
         actors_to_kill = []
         for actor in self.renderer.GetActors():
+
             actor_x, actor_y, actor_z = actor.GetPosition()
 
-            if(atom_x - actor_x > 0.1 or atom_y - actor_y > 0.1 or atom_z - actor_z > 0.1):
+            precision = 0.0001
+            if(abs(atom_x - actor_x) > precision or abs(atom_y - actor_y) > precision or abs(atom_z - actor_z > precision)):
                 continue
 
             actors_to_kill.append(actor)
@@ -1006,18 +1008,22 @@ if has_qt:
 
                     self.parent().Render()
 
-                bond_selected = len(self.parent().selected_actors) == 1 and self.parent().selected_actors[0].type == 'bond'
                 atoms2_selected = len(self.parent().selected_actors) == 2 and self.parent().selected_actors[0].type.startswith('atom') and self.parent().selected_actors[1].type.startswith('atom')
                 atom_and_bond_selected = len(self.parent().selected_actors) == 2 and any(actor.type == 'bond' for actor in self.parent().selected_actors) and any(actor.type.startswith('atom') for actor in self.parent().selected_actors)
 
-                # Delete selected atoms
+                # Delete selected atoms or bonds
                 if event.key() in [QtCore.Qt.Key_Backspace, QtCore.Qt.Key_Delete]:
                     for actor in self.parent().selected_actors:
-                        if not actor.type.startswith("atom"):
+                        if not hasattr(actor, 'type'):
                             continue
 
-                        scene.remove_atom(actor)
-                        self.parent().remove_highlight(actor)
+                        if actor.type.startswith("atom"):
+                            scene.remove_atom(actor)
+                            self.parent().remove_highlight(actor)
+
+                        elif actor.type == "bond":
+                            scene.remove_bond(*actor.atoms)
+                            self.parent().remove_highlight(actor)
 
                     self.parent().Render()
                 
@@ -1031,14 +1037,6 @@ if has_qt:
                         scene.draw_interaction_bond(actor1.atom.coords, actor2.atom.coords)
                         self.parent().Render()
                         # scene.dr
-
-                if bond_selected:
-                    actor = self.parent().selected_actors[0]
-                    if event.key() in [QtCore.Qt.Key_Backspace, QtCore.Qt.Key_Delete]:
-                        scene.remove_bond(*actor.atoms)
-                        self.parent().remove_highlight(actor)
-                        self.parent().Render()
-
 
                 if atom_and_bond_selected:
                     if event.key() == QtCore.Qt.Key_I:

@@ -207,10 +207,16 @@ class MoleculeScene:
 
         if settings['atom']['draw_outline'] and draw_outline:
             disk1 = draw_disk(0, 0, 'outline')
+            disk1.type = 'outline'
             actors.append(disk1)
+
         if settings['atom']['draw_quadrants'] and draw_quadrants:
             disk2 = draw_disk(-65, 0, 'quadrant')
             disk3 = draw_disk(0, -65, 'quadrant')
+
+            disk2.type = 'quadrant'
+            disk3.type = 'quadrant'
+            
             actors.append(disk2)
             actors.append(disk3)
 

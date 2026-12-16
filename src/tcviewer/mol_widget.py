@@ -270,18 +270,17 @@ class MoleculeScene:
             actor.atoms = p1.tolist(), p2.tolist()
             actor.type = 'intbond'
 
+    # Remove a bond visual object
+    def remove_bond(self, bond):
+        if not hasattr(bond, 'type'):
+            return
 
-    def remove_bond(self, p1, p2):
-        for actor in self.renderer.GetActors():
-            if not hasattr(actor, 'type'):
-                continue
+        if bond.type not in ['bond', 'intbond']:
+            return
 
-            if actor.type not in ['bond', 'intbond']:
-                continue
+        self.renderer.RemoveActor(bond)
 
-            if p1 in actor.atoms and p2 in actor.atoms:
-                self.renderer.RemoveActor(actor)
-
+    # Remove an atom visual object, and the its visual overlays like the grid overlay
     def remove_atom(self, atom):
         if not hasattr(atom, 'type'):
             return
@@ -293,10 +292,13 @@ class MoleculeScene:
         # Just deleting the atom isn't enough, we also need to kill overlaying visuals
         # like the grid and stuff. So just murder everything at that location
         atom_x, atom_y, atom_z = atom.GetPosition()
-        actors_to_kill = []
+        actors_to_kill = [atom]
         for actor in self.renderer.GetActors():
-
             actor_x, actor_y, actor_z = actor.GetPosition()
+
+            # Only kill the quadrant and outline at the same position
+            if actor.type not in ['quadrant', 'outline']:
+                continue
 
             precision = 0.0001
             if(abs(atom_x - actor_x) > precision or abs(atom_y - actor_y) > precision or abs(atom_z - actor_z > precision)):
@@ -1022,7 +1024,7 @@ if has_qt:
                             self.parent().remove_highlight(actor)
 
                         elif actor.type == "bond":
-                            scene.remove_bond(*actor.atoms)
+                            scene.remove_bond(actor)
                             self.parent().remove_highlight(actor)
 
                     self.parent().Render()

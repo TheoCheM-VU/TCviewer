@@ -694,7 +694,7 @@ if has_qt:
             pick = self.picker.PickProp(*self.GetEventPosition(), self.active_scene.renderer)
 
             # if we did not pick an actor we check if we clicked (not dragged) outside
-            if not pick:
+            if not pick and not self.GetShiftKey():
                 if self._mouse_pos == self.GetEventPosition():
                     self.remove_all_highlights()
                 return

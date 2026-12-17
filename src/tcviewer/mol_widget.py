@@ -207,10 +207,16 @@ class MoleculeScene:
 
         if settings['atom']['draw_outline'] and draw_outline:
             disk1 = draw_disk(0, 0, 'outline')
+            disk1.type = 'outline'
             actors.append(disk1)
+
         if settings['atom']['draw_quadrants'] and draw_quadrants:
             disk2 = draw_disk(-65, 0, 'quadrant')
             disk3 = draw_disk(0, -65, 'quadrant')
+
+            disk2.type = 'quadrant'
+            disk3.type = 'quadrant'
+            
             actors.append(disk2)
             actors.append(disk3)
 
@@ -270,17 +276,45 @@ class MoleculeScene:
             actor.atoms = p1.tolist(), p2.tolist()
             actor.type = 'intbond'
 
+    # Remove a bond visual object
+    def remove_bond(self, bond):
+        if not hasattr(bond, 'type'):
+            return
 
-    def remove_bond(self, p1, p2):
+        if bond.type not in ['bond', 'intbond']:
+            return
+
+        self.renderer.RemoveActor(bond)
+
+    # Remove an atom visual object, and the its visual overlays like the grid overlay
+    def remove_atom(self, atom):
+        if not hasattr(atom, 'type'):
+            return
+
+        # atoms are defined as "atom_{symbol}"
+        if not atom.type.startswith('atom'):
+            return
+
+        # Just deleting the atom isn't enough, we also need to kill overlaying visuals
+        # like the grid and stuff. So just murder everything at that location
+        atom_x, atom_y, atom_z = atom.GetPosition()
+        actors_to_kill = [atom]
         for actor in self.renderer.GetActors():
-            if not hasattr(actor, 'type'):
+            actor_x, actor_y, actor_z = actor.GetPosition()
+
+            # Only kill the quadrant and outline at the same position
+            if actor.type not in ['quadrant', 'outline']:
                 continue
 
-            if actor.type not in ['bond', 'intbond']:
+            precision = 0.0001
+            if(abs(atom_x - actor_x) > precision or abs(atom_y - actor_y) > precision or abs(atom_z - actor_z > precision)):
                 continue
 
-            if p1 in actor.atoms and p2 in actor.atoms:
-                self.renderer.RemoveActor(actor)
+            actors_to_kill.append(actor)
+
+        # Sweet reminder that GetActors and RemoveActor manipulate/read the same list and this is a c++ library we're using :)
+        for actor in actors_to_kill:
+            self.renderer.RemoveActor(actor)
 
     def draw_isosurface(self, data, isovalue=None, color=(1, 1, 0), opacity=.3, shininess=.0, gid: str = ''):
         # vtkImageData is the vtk image volume type
@@ -660,7 +694,7 @@ if has_qt:
             pick = self.picker.PickProp(*self.GetEventPosition(), self.active_scene.renderer)
 
             # if we did not pick an actor we check if we clicked (not dragged) outside
-            if not pick:
+            if not pick and not self.GetShiftKey():
                 if self._mouse_pos == self.GetEventPosition():
                     self.remove_all_highlights()
                 return
@@ -960,32 +994,57 @@ if has_qt:
                     filename, t = QtWidgets.QFileDialog.getSaveFileName()
                     scene.screenshot(filename.removesuffix('.png') + '.png')
 
-                bond_selected = len(self.parent().selected_actors) == 1 and self.parent().selected_actors[0].type == 'bond'
+                # Select everything!!!!
+                if event.key() == QtCore.Qt.Key_A:
+                    # Remove the old highlights
+                    self.parent().remove_all_highlights()
+
+                    actors_to_hightlight = []
+                    for actor in scene.renderer.GetActors():
+                        if not hasattr(actor, 'type'):
+                            continue
+
+                        # Select every atom and bond
+                        if not actor.type.startswith('atom') and not actor.type == 'bond':
+                            continue
+                        
+                        actors_to_hightlight.append(actor)
+
+                    # Sweet reminder that GetActors and add_highlight manipulate/read the same list
+                    for actor in actors_to_hightlight:
+                        self.parent().add_highlight(actor)
+
+                    self.parent().Render()
+
                 atoms2_selected = len(self.parent().selected_actors) == 2 and self.parent().selected_actors[0].type.startswith('atom') and self.parent().selected_actors[1].type.startswith('atom')
                 atom_and_bond_selected = len(self.parent().selected_actors) == 2 and any(actor.type == 'bond' for actor in self.parent().selected_actors) and any(actor.type.startswith('atom') for actor in self.parent().selected_actors)
+
+                # Delete selected atoms or bonds
+                if event.key() in [QtCore.Qt.Key_Backspace, QtCore.Qt.Key_Delete]:
+                    for actor in self.parent().selected_actors:
+                        if not hasattr(actor, 'type'):
+                            continue
+
+                        if actor.type.startswith("atom"):
+                            scene.remove_atom(actor)
+                            self.parent().remove_highlight(actor)
+
+                        elif actor.type == "bond":
+                            scene.remove_bond(actor)
+                            self.parent().remove_highlight(actor)
+
+                    self.parent().Render()
+                
                 if atoms2_selected:
                     actor1, actor2 = self.parent().selected_actors
                     if event.key() == QtCore.Qt.Key_1:
                         scene.draw_single_bond(actor1.atom.coords, actor2.atom.coords)
                         self.parent().Render()
 
-                    if event.key() in [QtCore.Qt.Key_Backspace, QtCore.Qt.Key_Delete]:
-                        scene.remove_bond(actor1.atom.coords, actor2.atom.coords)
-                        self.parent().Render()
-
                     if event.key() == QtCore.Qt.Key_I:
                         scene.draw_interaction_bond(actor1.atom.coords, actor2.atom.coords)
                         self.parent().Render()
                         # scene.dr
-
-
-                if bond_selected:
-                    actor = self.parent().selected_actors[0]
-                    if event.key() in [QtCore.Qt.Key_Backspace, QtCore.Qt.Key_Delete]:
-                        scene.remove_bond(*actor.atoms)
-                        self.parent().remove_highlight(actor)
-                        self.parent().Render()
-
 
                 if atom_and_bond_selected:
                     if event.key() == QtCore.Qt.Key_I:
